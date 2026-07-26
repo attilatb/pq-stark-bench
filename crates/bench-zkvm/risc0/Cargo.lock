@@ -2208,6 +2208,10 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "a5b0c77c1b780822bc749a33e39aeb2c07584ab93332303babeabb645298a76e"
 
 [[package]]
+name = "ntt-ring"
+version = "0.1.0"
+
+[[package]]
 name = "num-bigint"
 version = "0.3.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2515,6 +2519,7 @@ dependencies = [
  "fn-dsa",
  "hmac",
  "libc",
+ "ntt-ring",
  "pqb-core",
  "pqb-risc0-methods",
  "pqb-zkvm-common",

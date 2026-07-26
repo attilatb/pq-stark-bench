@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/tx-format", "crates/pqb-core", "crates/bench-native"]
+members = ["crates/tx-format", "crates/pqb-core", "crates/bench-native", "crates/ntt-ring"]
 # The zkVM crates build for riscv guest targets with their own pinned
 # toolchains (RISC Zero rust 1.97.0, SP1 succinct), so they are deliberately
 # not workspace members. Each is its own isolated workspace.

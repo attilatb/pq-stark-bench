@@ -27,6 +27,23 @@ path = "src/vault_mac_verify.rs"
 name = "vault_min_verify"
 path = "src/vault_min_verify.rs"
 
+# NTT verify-don't-compute probe: two microbenchmarks measured against each other.
+[[bin]]
+name = "ntt_compute"
+path = "src/ntt_compute.rs"
+
+[[bin]]
+name = "ntt_verify"
+path = "src/ntt_verify.rs"
+
+[[bin]]
+name = "ntt_verify_ext"
+path = "src/ntt_verify_ext.rs"
+
+[[bin]]
+name = "ntt_verify_multi"
+path = "src/ntt_verify_multi.rs"
+
 [dependencies]
 risc0-zkvm = { version = "3.0", default-features = false, features = ["std"] }
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
@@ -54,6 +71,9 @@ fips205 = { version = "0.4.1", default-features = false, features = ["slh_dsa_sh
 # separately in the guest-accel crate.
 hmac = { version = "0.12", default-features = false }
 sha2 = { version = "0.10", default-features = false }
+
+# Shared Dilithium-ring arithmetic for the NTT probe (no_std, no deps).
+ntt-ring = { path = "../../../../ntt-ring" }
 
 [profile.release]
 opt-level = 3

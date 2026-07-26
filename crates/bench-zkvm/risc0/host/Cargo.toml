@@ -9,6 +9,8 @@ pqb-risc0-methods = { path = "../methods" }
 pqb-zkvm-common = { path = "../../common" }
 tx-format = { path = "../../../tx-format" }
 pqb-core = { path = "../../../pqb-core" }
+# Shared Dilithium-ring arithmetic for the NTT probe.
+ntt-ring = { path = "../../../ntt-ring" }
 # The `metal` feature enables local GPU-accelerated proving on Apple Silicon
 # and implies the `prove` feature. Neither is in the default set.
 risc0-zkvm = { version = "3.0", features = ["metal"] }

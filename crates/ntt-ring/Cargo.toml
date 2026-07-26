@@ -1,0 +1,10 @@
+[package]
+name = "ntt-ring"
+version = "0.1.0"
+edition = "2021"
+description = "Minimal Dilithium-ring arithmetic for the NTT verify-don't-compute probe. no_std so it runs identically on host and inside a zkVM guest."
+
+# Pure integer arithmetic, no dependencies. no_std for the guest; std under test.
+
+[lib]
+path = "src/lib.rs"
