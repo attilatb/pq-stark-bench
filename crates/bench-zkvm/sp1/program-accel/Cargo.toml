@@ -23,6 +23,11 @@ path = "../program/src/bin/slhdsa128s_verify.rs"
 name = "vault_mac_accel_verify"
 path = "../program/src/bin/vault_mac_verify.rs"
 
+# Minimal vault (accelerated), same sha2 patch.
+[[bin]]
+name = "vault_min_accel_verify"
+path = "../program/src/bin/vault_min_verify.rs"
+
 [dependencies]
 sp1-zkvm = "6.0"
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }

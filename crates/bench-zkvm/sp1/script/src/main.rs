@@ -38,6 +38,8 @@ fn elf_for(scheme: &str) -> Elf {
         "slhdsa128saccel" => include_elf!("slhdsa128s_accel_verify"),
         "vaultmac" => include_elf!("vault_mac_verify"),
         "vaultmacaccel" => include_elf!("vault_mac_accel_verify"),
+        "vaultmin" => include_elf!("vault_min_verify"),
+        "vaultminaccel" => include_elf!("vault_min_accel_verify"),
         other => panic!("unknown scheme: {other}"),
     }
 }
@@ -198,7 +200,39 @@ fn scheme_def(scheme: &str) -> SchemeDef {
                 "measured with an HMAC message binding, which is not the minimal construction, so this is a conservative upper bound",
             ],
         },
-        other => panic!("unknown scheme: {other}. Use ed25519 | falcon512 | mldsa44 | mldsa44accel | slhdsa128s | slhdsa128saccel | vaultmac | vaultmacaccel"),
+        "vaultmin" => SchemeDef {
+            name: "vault-min",
+            family: Family::Hash,
+            spec: "Picnic-family hash-based signature, minimal form: proof of knowledge of a SHA-256 preimage, no HMAC",
+            crate_name: "sha2",
+            crate_version: "0.10",
+            hash_primitive: "SHA-256",
+            precompiles: &[],
+            expect_precompile: None,
+            caveats: &[
+                "stock: no SHA-256 precompile is routed, so the hashing runs as plain RISC-V",
+                "the minimal vault: one SHA-256 commitment opening per authenticator, the floor of the construction (the vault-mac lane adds a redundant HMAC)",
+                "a Picnic-family hash-based signature; security rests on SHA-256 preimage resistance plus the proof's knowledge-soundness",
+                "message binding is a proof-layer public input, not extra in-circuit hashing (the same convention as every lane here)",
+                "deployment needs a zk-STARK (the witness key is long-lived) and a per-vault salt on the commitment against multi-target Grover",
+            ],
+        },
+        "vaultminaccel" => SchemeDef {
+            name: "vault-min-accel",
+            family: Family::Hash,
+            spec: "Picnic-family hash-based signature, minimal form: proof of knowledge of a SHA-256 preimage, no HMAC",
+            crate_name: "sha2 + sp1-patches sha2",
+            crate_version: "0.10 / patch-sha2-0.10.9-sp1-6.2.0",
+            hash_primitive: "SHA-256",
+            precompiles: &["sha256"],
+            expect_precompile: Some(ExpectPrecompile::Sha256),
+            caveats: &[
+                "accelerated: the single SHA-256 commitment opening routes to SP1's SHA_EXTEND / SHA_COMPRESS precompile; the residual is serde and IO glue that does not accelerate",
+                "the minimal vault: the floor of the construction, one SHA-256 per authenticator",
+                "a Picnic-family hash-based signature; security rests on SHA-256 preimage resistance plus the proof's knowledge-soundness",
+            ],
+        },
+        other => panic!("unknown scheme: {other}. Use ed25519 | falcon512 | mldsa44 | mldsa44accel | slhdsa128s | slhdsa128saccel | vaultmac | vaultmacaccel | vaultmin | vaultminaccel"),
     }
 }
 
@@ -209,8 +243,29 @@ fn build_batch(scheme: &str, n: u32) -> GuestBatch {
         "mldsa44" | "mldsa44accel" => build_mldsa44(n),
         "slhdsa128s" | "slhdsa128saccel" => build_slhdsa128s(n),
         "vaultmac" | "vaultmacaccel" => build_vault(n),
+        "vaultmin" | "vaultminaccel" => build_vaultmin(n),
         other => panic!("unknown scheme: {other}"),
     }
+}
+
+/// Build N minimal vault authenticators: a fresh key and its commitment, no
+/// HMAC. The wire signature is just the 32-byte key (the proof witness).
+fn build_vaultmin(n: u32) -> GuestBatch {
+    use rand_core::RngCore;
+    use sha2::{Digest, Sha256};
+    let mut jobs = Vec::with_capacity(n as usize);
+    for _ in 0..n {
+        let mut key = [0u8; 32];
+        rand_core::OsRng.fill_bytes(&mut key);
+        let commitment = Sha256::digest(key);
+        let message = canonical_message(commitment.as_slice());
+        jobs.push(VerifyJob {
+            message,
+            pubkey: commitment.as_slice().to_vec(),
+            signature: key.to_vec(),
+        });
+    }
+    GuestBatch { jobs }
 }
 
 fn build_ed25519(n: u32) -> GuestBatch {

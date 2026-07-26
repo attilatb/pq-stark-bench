@@ -193,8 +193,46 @@ fn scheme_def(scheme: &str) -> SchemeDef {
                 "measured with an HMAC message binding, which is not the minimal construction, so this is a conservative upper bound",
             ],
         },
+        "vaultmin" => SchemeDef {
+            name: "vault-min",
+            family: Family::Hash,
+            spec: "Picnic-family hash-based signature, minimal form: proof of knowledge of a SHA-256 preimage, no HMAC",
+            crate_name: "sha2",
+            crate_version: "0.10",
+            hash_primitive: "SHA-256",
+            conformant: true,
+            elf: methods::VAULT_MIN_VERIFY_ELF,
+            image_id: methods::VAULT_MIN_VERIFY_ID,
+            precompiles: &[],
+            accel_assert_below: None,
+            caveats: &[
+                "stock: no SHA-256 precompile is routed, so the hashing runs as plain RISC-V",
+                "the minimal vault: one SHA-256 commitment opening per authenticator, the floor of the construction (the vault-mac lane adds a redundant HMAC)",
+                "a Picnic-family hash-based signature; security rests on SHA-256 preimage resistance plus the proof's knowledge-soundness",
+                "message binding is a proof-layer public input, not extra in-circuit hashing (the same convention as every lane here)",
+                "deployment needs a zk-STARK (the witness key is long-lived) and a per-vault salt on the commitment against multi-target Grover",
+            ],
+        },
+        "vaultminaccel" => SchemeDef {
+            name: "vault-min-accel",
+            family: Family::Hash,
+            spec: "Picnic-family hash-based signature, minimal form: proof of knowledge of a SHA-256 preimage, no HMAC",
+            crate_name: "sha2 + risc0 sha2 fork",
+            crate_version: "sha2-v0.10.9-risczero.0",
+            hash_primitive: "SHA-256",
+            conformant: true,
+            elf: methods::VAULT_MIN_ACCEL_VERIFY_ELF,
+            image_id: methods::VAULT_MIN_ACCEL_VERIFY_ID,
+            precompiles: &["sha256"],
+            accel_assert_below: Some(ACCEL_VAULT_MIN_THRESHOLD),
+            caveats: &[
+                "accelerated: the single SHA-256 commitment opening routes to the RISC Zero SHA-256 accelerator; the residual is serde and IO glue that does not accelerate",
+                "the minimal vault: the floor of the construction, one SHA-256 per authenticator",
+                "a Picnic-family hash-based signature; security rests on SHA-256 preimage resistance plus the proof's knowledge-soundness",
+            ],
+        },
         other => panic!(
-            "unknown scheme: {other}. Use ed25519 | ed25519accel | falcon512 | mldsa44 | slhdsa128s | vaultmac | vaultmacaccel"
+            "unknown scheme: {other}. Use ed25519 | ed25519accel | falcon512 | mldsa44 | slhdsa128s | vaultmac | vaultmacaccel | vaultmin | vaultminaccel"
         ),
     }
 }
@@ -206,6 +244,13 @@ fn scheme_def(scheme: &str) -> SchemeDef {
 /// from the measured numbers, not guessed.
 const ACCEL_VAULT_THRESHOLD: u64 = 50_000;
 
+/// Per-signature cycle ceiling the accelerated minimal-vault build must beat.
+/// At the floor the SHA-256 work is a small fraction of the total (serde and IO
+/// glue dominate), so stock 30,215 and accel 26,288 are close; this threshold
+/// sits between them, so a non-engaged build (near the stock count) still fails.
+/// Cycle counts are deterministic, so the narrow margin is exact, not fragile.
+const ACCEL_VAULT_MIN_THRESHOLD: u64 = 28_500;
+
 /// Build N real signatures for the given scheme, signing on the host.
 fn build_batch(scheme: &str, n: u32) -> GuestBatch {
     match scheme {
@@ -214,8 +259,30 @@ fn build_batch(scheme: &str, n: u32) -> GuestBatch {
         "mldsa44" => build_mldsa44(n),
         "slhdsa128s" => build_slhdsa128s(n),
         "vaultmac" | "vaultmacaccel" => build_vault(n),
+        "vaultmin" | "vaultminaccel" => build_vaultmin(n),
         other => panic!("unknown scheme: {other}"),
     }
+}
+
+/// Build N minimal vault authenticators: a fresh key per transaction and its
+/// commitment, with no HMAC. The wire signature is just the 32-byte key (the
+/// proof witness the guest checks against the commitment).
+fn build_vaultmin(n: u32) -> GuestBatch {
+    use rand_core::RngCore;
+    use sha2::{Digest, Sha256};
+    let mut jobs = Vec::with_capacity(n as usize);
+    for _ in 0..n {
+        let mut key = [0u8; 32];
+        rand_core::OsRng.fill_bytes(&mut key);
+        let commitment = Sha256::digest(key);
+        let message = canonical_message(commitment.as_slice());
+        jobs.push(VerifyJob {
+            message,
+            pubkey: commitment.as_slice().to_vec(),
+            signature: key.to_vec(),
+        });
+    }
+    GuestBatch { jobs }
 }
 
 /// Build N independent vault-MAC authenticators, one fresh key per transaction,

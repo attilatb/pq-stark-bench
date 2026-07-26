@@ -16,6 +16,11 @@ path = "src/ed25519_accel_verify.rs"
 name = "vault_mac_accel_verify"
 path = "../guest/src/vault_mac_verify.rs"
 
+# Minimal vault (accelerated), same sha2 patch.
+[[bin]]
+name = "vault_min_accel_verify"
+path = "../guest/src/vault_min_verify.rs"
+
 [dependencies]
 risc0-zkvm = { version = "3.0", default-features = false, features = ["std"] }
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }

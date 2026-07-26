@@ -201,6 +201,10 @@ export interface VaultComparison {
   /** How many times cheaper the vault authenticator is than the cheapest
    * signature on the same prover. */
   ratio: number;
+  /** The minimal vault (no HMAC) cycles and its ratio, when measured. This is
+   * the floor of the construction. */
+  minCycles?: number;
+  minRatio?: number;
 }
 
 /**
@@ -216,12 +220,19 @@ export function vaultVsCheapestSignature(): VaultComparison[] {
   );
   const byProver = new Map<
     string,
-    { isa: string; vault?: number; sigs: Array<{ name: string; cycles: number }> }
+    {
+      isa: string;
+      vault?: number;
+      vaultMin?: number;
+      sigs: Array<{ name: string; cycles: number }>;
+    }
   >();
   for (const { workload: w } of rows) {
     const entry = byProver.get(w.prover.name) ?? { isa: w.prover.isa, sigs: [] };
     if (w.scheme.name === "vault-mac") {
       entry.vault = w.cost.cycles as number;
+    } else if (w.scheme.name === "vault-min") {
+      entry.vaultMin = w.cost.cycles as number;
     } else if (
       !w.scheme.name.includes("vault") &&
       !w.scheme.name.includes("-accel")
@@ -241,6 +252,11 @@ export function vaultVsCheapestSignature(): VaultComparison[] {
       cheapestSig: cheapest.name,
       cheapestSigCycles: cheapest.cycles,
       ratio: Math.round((cheapest.cycles / v.vault) * 10) / 10,
+      minCycles: v.vaultMin,
+      minRatio:
+        v.vaultMin !== undefined
+          ? Math.round((cheapest.cycles / v.vaultMin) * 10) / 10
+          : undefined,
     });
   }
   return out.sort((a, b) => (a.prover < b.prover ? -1 : 1));

@@ -551,6 +551,15 @@ function InCircuit() {
                   </span>{" "}
                   cycles, against {v.cheapestSigCycles.toLocaleString()}
                 </div>
+                {v.minCycles !== undefined && v.minRatio !== undefined && (
+                  <div className="mt-1 text-[11px] tabular-nums text-[var(--color-muted)]">
+                    minimal form (no HMAC):{" "}
+                    <span className="text-[var(--color-fg)]">
+                      {v.minCycles.toLocaleString()}
+                    </span>{" "}
+                    cycles, {v.minRatio}x cheaper
+                  </div>
+                )}
               </div>
             ))}
           </div>
@@ -560,9 +569,12 @@ function InCircuit() {
             must be zero-knowledge, because the key is long-lived. And the
             per-transaction figure is amortized: a fully post-quantum batch
             proof is kilobytes, because the small 256-byte proof wrapper the
-            provers ship is pairing-based and not itself quantum-safe. The lane
-            measures an HMAC-bound variant, which is not the cheapest possible
-            form, so the real floor is lower still.
+            provers ship is pairing-based and not itself quantum-safe. The main
+            figure above uses an HMAC message binding, which is not the cheapest
+            possible form; the minimal form on each card strips it and is the
+            true floor. On RISC Zero that floor is dominated by data-loading
+            overhead rather than the single hash, which is why its accelerator
+            barely moves it.
           </p>
         </Panel>
       )}

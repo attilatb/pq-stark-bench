@@ -23,6 +23,10 @@ path = "src/slhdsa128s_verify.rs"
 name = "vault_mac_verify"
 path = "src/vault_mac_verify.rs"
 
+[[bin]]
+name = "vault_min_verify"
+path = "src/vault_min_verify.rs"
+
 [dependencies]
 risc0-zkvm = { version = "3.0", default-features = false, features = ["std"] }
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
