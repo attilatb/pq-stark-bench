@@ -19,6 +19,10 @@ path = "src/bin/mldsa44_verify.rs"
 name = "slhdsa128s_verify"
 path = "src/bin/slhdsa128s_verify.rs"
 
+[[bin]]
+name = "vault_mac_verify"
+path = "src/bin/vault_mac_verify.rs"
+
 [dependencies]
 sp1-zkvm = "6.0"
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
@@ -34,6 +38,12 @@ fips204 = { version = "0.4.6", default-features = false, features = ["ml-dsa-44"
 
 # SLH-DSA-SHA2-128s (FIPS 205). Hash-based, no_std, stock (disclosed).
 fips205 = { version = "0.4.1", default-features = false, features = ["slh_dsa_sha2_128s"] }
+
+# Vault-MAC lane: pure SHA-256 authenticator (HMAC + a SHA-256 commitment).
+# Stock here: no SHA-256 precompile is routed. Accelerated variant in
+# program-accel reuses this same source under the sha2 patch.
+hmac = { version = "0.12", default-features = false }
+sha2 = { version = "0.10", default-features = false }
 
 [profile.release]
 opt-level = 3

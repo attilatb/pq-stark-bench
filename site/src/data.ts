@@ -192,6 +192,60 @@ export function precompileGains(): PrecompileGain[] {
   return gains.sort((a, b) => b.speedup - a.speedup);
 }
 
+export interface VaultComparison {
+  prover: string;
+  isa: string;
+  vaultCycles: number;
+  cheapestSig: string;
+  cheapestSigCycles: number;
+  /** How many times cheaper the vault authenticator is than the cheapest
+   * signature on the same prover. */
+  ratio: number;
+}
+
+/**
+ * The vault-MAC authenticator versus the cheapest stock signature, per prover,
+ * at N=1. Derived from the measured data, never hardcoded, so the callout on the
+ * dashboard cannot drift from the numbers in the result files. Compares against
+ * stock signatures only (accelerated and vault rows are excluded from the
+ * "cheapest signature" search) so it is a like-for-like stock comparison.
+ */
+export function vaultVsCheapestSignature(): VaultComparison[] {
+  const rows = allZkvmWorkloads().filter(
+    (r) => r.workload.batch.n === 1 && r.workload.cost.cycles !== null
+  );
+  const byProver = new Map<
+    string,
+    { isa: string; vault?: number; sigs: Array<{ name: string; cycles: number }> }
+  >();
+  for (const { workload: w } of rows) {
+    const entry = byProver.get(w.prover.name) ?? { isa: w.prover.isa, sigs: [] };
+    if (w.scheme.name === "vault-mac") {
+      entry.vault = w.cost.cycles as number;
+    } else if (
+      !w.scheme.name.includes("vault") &&
+      !w.scheme.name.includes("-accel")
+    ) {
+      entry.sigs.push({ name: w.scheme.name, cycles: w.cost.cycles as number });
+    }
+    byProver.set(w.prover.name, entry);
+  }
+  const out: VaultComparison[] = [];
+  for (const [prover, v] of byProver) {
+    if (v.vault === undefined || v.sigs.length === 0) continue;
+    const cheapest = v.sigs.reduce((a, b) => (b.cycles < a.cycles ? b : a));
+    out.push({
+      prover,
+      isa: v.isa,
+      vaultCycles: v.vault,
+      cheapestSig: cheapest.name,
+      cheapestSigCycles: cheapest.cycles,
+      ratio: Math.round((cheapest.cycles / v.vault) * 10) / 10,
+    });
+  }
+  return out.sort((a, b) => (a.prover < b.prover ? -1 : 1));
+}
+
 export interface BatchPoint {
   n: number;
   cycles: number;

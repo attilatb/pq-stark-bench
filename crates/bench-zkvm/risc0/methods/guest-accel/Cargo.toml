@@ -7,10 +7,23 @@ edition = "2021"
 name = "ed25519_accel_verify"
 path = "src/ed25519_accel_verify.rs"
 
+# Reuses the exact same vault-MAC guest source as the stock guest, but this
+# crate patches sha2 to the RISC Zero accelerated fork, so the SHA-256 work
+# (the HMAC and the commitment opening) routes to the zkVM's SHA-256
+# accelerator. The cycle delta versus the stock guest is the measured value of
+# the SHA-256 precompile for the vault authenticator.
+[[bin]]
+name = "vault_mac_accel_verify"
+path = "../guest/src/vault_mac_verify.rs"
+
 [dependencies]
 risc0-zkvm = { version = "3.0", default-features = false, features = ["std"] }
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
 ed25519-dalek = { version = "2.1", default-features = false }
+
+# Vault-MAC (accelerated). sha2 is pinned to match the risc0 fork tag below.
+hmac = { version = "0.12", default-features = false }
+sha2 = { version = "=0.10.9", default-features = false }
 
 # Route curve25519 field arithmetic to the RISC Zero accelerator. This is the
 # whole point of this crate: the same Ed25519 verification as the stock guest,
@@ -21,6 +34,10 @@ curve25519-dalek = { git = "https://github.com/risc0/curve25519-dalek", tag = "c
 # The accelerated curve25519-dalek fork depends on a patched crypto-bigint that
 # adds a `risc0` acceleration module. Both patches are required together.
 crypto-bigint = { git = "https://github.com/risc0/RustCrypto-crypto-bigint", tag = "v0.5.5-risczero.0" }
+# Route SHA-256 to the RISC Zero accelerator for the vault-MAC accel guest. This
+# is the whole point of that bin: the same HMAC-SHA-256 authenticator as the
+# stock vault guest, but with the SHA-256 precompile engaged.
+sha2 = { git = "https://github.com/risc0/RustCrypto-hashes", tag = "sha2-v0.10.9-risczero.0" }
 
 [profile.release]
 opt-level = 3

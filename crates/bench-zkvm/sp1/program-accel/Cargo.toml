@@ -15,11 +15,21 @@ path = "../program/src/bin/mldsa44_verify.rs"
 name = "slhdsa128s_accel_verify"
 path = "../program/src/bin/slhdsa128s_verify.rs"
 
+# Reuses the exact same vault-MAC guest source as the stock program; the sha2
+# patch below routes its SHA-256 work to the SHA_EXTEND / SHA_COMPRESS
+# precompiles. The cycle delta versus the stock build is the measured value of
+# the SHA-256 precompile for the vault authenticator.
+[[bin]]
+name = "vault_mac_accel_verify"
+path = "../program/src/bin/vault_mac_verify.rs"
+
 [dependencies]
 sp1-zkvm = "6.0"
 serde = { version = "1.0", default-features = false, features = ["derive", "alloc"] }
 fips204 = { version = "0.4.6", default-features = false, features = ["ml-dsa-44"] }
 fips205 = { version = "0.4.1", default-features = false, features = ["slh_dsa_sha2_128s"] }
+hmac = { version = "0.12", default-features = false }
+sha2 = { version = "0.10", default-features = false }
 
 [patch.crates-io]
 # SP1's accelerated sha3, routing Keccak-f[1600] to the KECCAK_PERMUTE

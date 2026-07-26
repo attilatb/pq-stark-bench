@@ -19,6 +19,9 @@ fn-dsa = "0.4.0"
 fips204 = "0.4.6"
 fips205 = "0.4.1"
 rand_core = "0.6"
+# Host-side construction of vault-MAC authenticators for the vault lane.
+hmac = "0.12"
+sha2 = "0.10"
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 bincode = "1.3"

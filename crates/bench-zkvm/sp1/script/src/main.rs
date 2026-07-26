@@ -36,6 +36,8 @@ fn elf_for(scheme: &str) -> Elf {
         "mldsa44accel" => include_elf!("mldsa44_accel_verify"),
         "slhdsa128s" => include_elf!("slhdsa128s_verify"),
         "slhdsa128saccel" => include_elf!("slhdsa128s_accel_verify"),
+        "vaultmac" => include_elf!("vault_mac_verify"),
+        "vaultmacaccel" => include_elf!("vault_mac_accel_verify"),
         other => panic!("unknown scheme: {other}"),
     }
 }
@@ -163,7 +165,40 @@ fn scheme_def(scheme: &str) -> SchemeDef {
                 "hash-based scheme: verification is almost entirely SHA-256, so most of it accelerates",
             ],
         },
-        other => panic!("unknown scheme: {other}. Use ed25519 | falcon512 | mldsa44 | mldsa44accel | slhdsa128s | slhdsa128saccel"),
+        "vaultmac" => SchemeDef {
+            name: "vault-mac",
+            family: Family::Hash,
+            spec: "Picnic-family hash-based signature: proof of knowledge of a SHA-256 preimage, message-bound with HMAC",
+            crate_name: "hmac + sha2",
+            crate_version: "0.12 / 0.10",
+            hash_primitive: "SHA-256",
+            precompiles: &[],
+            expect_precompile: None,
+            caveats: &[
+                "stock: no SHA-256 precompile is routed, so the hashing runs as plain RISC-V",
+                "a Picnic-family hash-based signature: the public key is the on-chain commitment and the signature is the proof of knowledge of its preimage; the low cost is marginal, assuming a batch proof already exists",
+                "security rests on SHA-256 preimage resistance plus the proof's knowledge-soundness, the most conservative assumption here (not HMAC unforgeability)",
+                "measured with an HMAC message binding, which is not the minimal construction, so this is a conservative upper bound",
+                "deployment needs a zk-STARK (the witness key is long-lived) and a per-vault salt on the commitment against multi-target Grover",
+                "on-chain footprint is the amortized rollup figure; the fully-post-quantum batch proof is kilobytes, not the 256-byte pairing wrapper",
+            ],
+        },
+        "vaultmacaccel" => SchemeDef {
+            name: "vault-mac-accel",
+            family: Family::Hash,
+            spec: "Picnic-family hash-based signature: proof of knowledge of a SHA-256 preimage, message-bound with HMAC",
+            crate_name: "hmac + sha2 + sp1-patches sha2",
+            crate_version: "0.12 / 0.10 / patch-sha2-0.10.9-sp1-6.2.0",
+            hash_primitive: "SHA-256",
+            precompiles: &["sha256"],
+            expect_precompile: Some(ExpectPrecompile::Sha256),
+            caveats: &[
+                "accelerated: the SHA-256 work routes to SP1's SHA_EXTEND / SHA_COMPRESS precompile; the residual is serde and IO glue that does not accelerate",
+                "a Picnic-family hash-based signature; security rests on SHA-256 preimage resistance plus the proof's knowledge-soundness",
+                "measured with an HMAC message binding, which is not the minimal construction, so this is a conservative upper bound",
+            ],
+        },
+        other => panic!("unknown scheme: {other}. Use ed25519 | falcon512 | mldsa44 | mldsa44accel | slhdsa128s | slhdsa128saccel | vaultmac | vaultmacaccel"),
     }
 }
 
@@ -173,6 +208,7 @@ fn build_batch(scheme: &str, n: u32) -> GuestBatch {
         "falcon512" => build_falcon512(n),
         "mldsa44" | "mldsa44accel" => build_mldsa44(n),
         "slhdsa128s" | "slhdsa128saccel" => build_slhdsa128s(n),
+        "vaultmac" | "vaultmacaccel" => build_vault(n),
         other => panic!("unknown scheme: {other}"),
     }
 }
@@ -257,6 +293,39 @@ fn build_slhdsa128s(n: u32) -> GuestBatch {
             message,
             pubkey,
             signature: sig.to_vec(),
+        });
+    }
+    GuestBatch { jobs }
+}
+
+/// Build N independent vault-MAC authenticators, one fresh key per transaction,
+/// so the batch is the fair analogue of N independent signatures.
+///
+/// For each: a random key k, its registered commitment c = SHA-256(k), the
+/// canonical transaction message (using c as the on-chain "from" address), and
+/// the receipt t = HMAC-SHA-256(k, message). The wire signature is t || k, where
+/// k is the proof witness the guest checks against the commitment.
+fn build_vault(n: u32) -> GuestBatch {
+    use hmac::{Hmac, Mac};
+    use rand_core::RngCore;
+    use sha2::{Digest, Sha256};
+    let mut jobs = Vec::with_capacity(n as usize);
+    for _ in 0..n {
+        let mut key = [0u8; 32];
+        rand_core::OsRng.fill_bytes(&mut key);
+        let commitment = Sha256::digest(key);
+        let message = canonical_message(commitment.as_slice());
+        let mut mac =
+            <Hmac<Sha256> as Mac>::new_from_slice(&key).expect("hmac accepts any key length");
+        mac.update(&message);
+        let tag = mac.finalize().into_bytes();
+        let mut signature = Vec::with_capacity(64);
+        signature.extend_from_slice(&tag);
+        signature.extend_from_slice(&key);
+        jobs.push(VerifyJob {
+            message,
+            pubkey: commitment.as_slice().to_vec(),
+            signature,
         });
     }
     GuestBatch { jobs }

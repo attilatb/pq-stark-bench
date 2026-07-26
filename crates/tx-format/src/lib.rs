@@ -200,6 +200,28 @@ mod tests {
     }
 
     #[test]
+    fn vault_mac_shaped_sizes() {
+        // The vault-MAC authenticator: a 32-byte commitment stands in for the
+        // public key (it is the on-chain vault address) and a 32-byte HMAC
+        // receipt stands in for the signature. Its whole point is that the
+        // per-transaction receipt is 32 bytes, against 666 for Falcon.
+        let sizes = tx_sizes(32, 32);
+        let by = |m: TxModel| *sizes.iter().find(|s| s.model == m).unwrap();
+
+        // Under validity-proof settlement the receipt and key are witness only,
+        // so the on-chain figure is the same 121 bytes as every other scheme.
+        assert_eq!(by(TxModel::RollupWitnessOnly).on_chain_bytes, 89 + 32);
+        assert_eq!(by(TxModel::RollupWitnessOnly).witness_bytes, 32 + 32);
+
+        // If the receipt were posted instead of proved, it is 32 bytes, far
+        // below Falcon's 666. The point of the vault lane is the proving cost,
+        // measured in the zkVM harness, not this byte count.
+        let falcon = tx_size(TxModel::AddressOnly, 897, 666);
+        let vault = by(TxModel::AddressOnly);
+        assert!(vault.on_chain_bytes < falcon.on_chain_bytes);
+    }
+
+    #[test]
     fn totals_are_consistent() {
         for s in tx_sizes(1312, 2420) {
             assert_eq!(s.total_bytes, s.on_chain_bytes + s.witness_bytes);

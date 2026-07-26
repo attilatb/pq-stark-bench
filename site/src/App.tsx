@@ -18,6 +18,7 @@ import {
   allZkvmWorkloads,
   batchSeries,
   precompileGains,
+  vaultVsCheapestSignature,
   formatBytes,
   formatNs,
   hasNativeData,
@@ -400,7 +401,7 @@ function CycleChart({
             <XAxis
               type="number"
               scale="log"
-              domain={[100000, "dataMax"]}
+              domain={[10000, "dataMax"]}
               allowDataOverflow
               tick={{ fill: "var(--color-muted)", fontSize: 11 }}
               tickFormatter={(v: number) =>
@@ -503,6 +504,7 @@ function InCircuit() {
     AMORT_PALETTE[amortSchemes.indexOf(scheme) % AMORT_PALETTE.length];
 
   const gains = precompileGains();
+  const vaultRows = vaultVsCheapestSignature();
 
   return (
     <Section
@@ -510,6 +512,61 @@ function InCircuit() {
       title="In-circuit results"
       lead="What it costs to verify a signature inside the proof. Cycle counts are deterministic and machine independent. Prover wall-clock, peak memory and proof size are tagged with the machine and never mixed across hardware."
     >
+      {vaultRows.length > 0 && (
+        <Panel accent className="mb-6">
+          <h3 className="text-sm font-semibold">
+            Measured: a hash-based authenticator is the cheapest thing to prove
+            here
+          </h3>
+          <p className="mt-2 max-w-3xl text-xs leading-relaxed text-[var(--color-muted)]">
+            A different way to authenticate a transaction, measured on the same
+            harness. Register a 32-byte commitment once (a hash of a secret
+            key), then authorize each transaction by proving, inside the batch
+            proof, that you know the secret behind that commitment. This is the
+            Picnic family of hash-based signatures: the public key is the
+            commitment and the signature is the proof. It rests on nothing but
+            SHA-256, the most conservative post-quantum assumption in this
+            matrix, and because it proves a single preimage rather than a whole
+            lattice or hash verification, it is far cheaper to prove than any
+            signature here.
+          </p>
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {vaultRows.map((v) => (
+              <div
+                key={v.prover}
+                className="rounded-lg border border-[var(--color-line)] bg-[var(--color-panel)] p-4"
+              >
+                <div className="flex items-baseline justify-between">
+                  <span className="text-sm font-semibold">{v.prover}</span>
+                  <span className="text-lg font-bold tabular-nums text-[var(--color-accent)]">
+                    {v.ratio}x cheaper
+                  </span>
+                </div>
+                <div className="mt-1 text-[11px] text-[var(--color-muted)]">
+                  {v.isa}, vs {v.cheapestSig} (the cheapest signature here)
+                </div>
+                <div className="mt-2 text-xs tabular-nums text-[var(--color-muted)]">
+                  <span className="text-[var(--color-fg)]">
+                    {v.vaultCycles.toLocaleString()}
+                  </span>{" "}
+                  cycles, against {v.cheapestSigCycles.toLocaleString()}
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="mt-4 max-w-3xl text-xs leading-relaxed text-[var(--color-muted)]">
+            The honest catch. This low number is a marginal cost: it makes sense
+            only when a batch proof already exists, as a rollup does. The proof
+            must be zero-knowledge, because the key is long-lived. And the
+            per-transaction figure is amortized: a fully post-quantum batch
+            proof is kilobytes, because the small 256-byte proof wrapper the
+            provers ship is pairing-based and not itself quantum-safe. The lane
+            measures an HMAC-bound variant, which is not the cheapest possible
+            form, so the real floor is lower still.
+          </p>
+        </Panel>
+      )}
+
       {gains.length > 0 && (
         <Panel accent className="mb-6">
           <h3 className="text-sm font-semibold">
@@ -580,6 +637,15 @@ function InCircuit() {
                 hashing rather than using the standard crate, so no accelerator
                 can reach it without forking the library. That is an
                 implementation choice, not a limit of the math.
+              </li>
+              <li>
+                <span className="text-[var(--color-fg)]">
+                  The vault authenticator accelerates too
+                </span>
+                : its statement is pure SHA-256, so what routes to the
+                precompile is a straight win. The residual that does not
+                accelerate is serde and IO glue, which is why the RISC Zero
+                figure is a milder 1.80x than SP1's. Its row is above.
               </li>
             </ul>
           </div>
